@@ -2,6 +2,54 @@
 
 The version number mirrors the Pi release the skill documents.
 
+## 1.7.0 - 2026-11-27
+
+Re-verified the whole skill against Pi 1.7.0, covering every release from 1.4.0.
+The 1.5–1.7 series changed settings, authentication, MCP OAuth defaults, package
+changelogs, codemode image generation, and Windows shell discovery, and removed
+install telemetry.
+
+### Corrected
+
+- `showCacheMissNotices` became `notices.cacheMisses`, `notices.cacheWarming`,
+  `notices.compactionCosts`, and `notices.reasoningDrops` at 1.6.1; an old value
+  migrates to all four. `cacheWarming` now defaults to `idle`, not `streaming`.
+- `enableInstallTelemetry` and `PI_TELEMETRY` were removed at 1.7; the skill no
+  longer documents them.
+- MCP OAuth `clientRegistration` now defaults to `auto`: Pi uses its Client ID
+  Metadata Document when supported and otherwise registers dynamically. `cimd`
+  is opt-in, and `dcr` forces registration.
+- Windows Bash discovery now includes Git Bash belonging to the `git.exe` on
+  `PATH` (Git 2.47+) before other `bash.exe` candidates.
+- llama.cpp connects to `http://127.0.0.1:9931` by default and the current
+  launcher is `llama serve`, not `llama-server`.
+- `httpIdleTimeoutMs` and `websocketConnectTimeoutMs` accept `"disabled"` as
+  well as `0`.
+- Classifier models are called decision models in 1.7 docs; the provider list
+  now includes GitHub Copilot decisions, and image models include Radius.
+- On Windows and WSL both `Ctrl+V` and `Alt+V` paste images.
+
+### Added
+
+- `--agent-dir`, which overrides `PI_CODING_AGENT_DIR` and appears in the OSC
+  7577 resume command when the agent or session directory is not the default.
+- `pi auth login`/`pi auth logout` for credentials without starting a session,
+  and `-l` on `pi mcp login`/`pi mcp logout`.
+- Program Resume (OSC 7577): the reported `pi --session <id>` command repeats
+  `--agent-dir`, `--session-dir`, and the original restriction flags, and needs
+  a matching terminal trust rule.
+- `selfUpdateCommand` and `PI_SELF_UPDATE_COMMAND` for wrapper-managed installs.
+- Package changelogs: `pi.changelogPath`, Extension Updates on the next launch,
+  and `collapseChangelog` for extension packages.
+- Codemode `models.generateImages(model, context, { aspectRatio, size })` and
+  `full_output_error` in the bash tool result.
+- Sessions whose working folder is gone now offer Continue, Fork, or Cancel.
+- Extension author notes: pi-schema JSON Schema validation and read-only
+  `render()` arrays.
+- `models.json` `thinkingLevelMap`, including opt-in `xhigh` and `max` levels.
+- Trust: a saved decision takes precedence over auto-trust for folders without
+  trust-requiring resources.
+
 ## 1.4.0 - 2026-10-21
 
 Re-verified the whole skill against Pi 1.4.0 and updated the 1.0-era content.

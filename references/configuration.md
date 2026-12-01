@@ -7,7 +7,7 @@ variables. Verify exact types in the installed `docs/configuration.md`,
 
 ## Scope and paths
 
-- Agent directory: `~/.pi/agent`, overridden by `PI_CODING_AGENT_DIR`.
+- Agent directory: `~/.pi/agent`, overridden by `PI_CODING_AGENT_DIR` or `--agent-dir` (`--agent-dir` wins).
 - User settings: `<agent-dir>/settings.json`.
 - Project settings: `.pi/settings.json`, loaded after project trust.
 - User MCP: `<agent-dir>/mcp.json`; project MCP: `.pi/mcp.json` (trusted only).
@@ -44,7 +44,9 @@ directory or an ancestor. A bare `.pi` directory does not need trust.
 The decision order is: `--approve`/`--no-approve`, then an extension handling the
 `project_trust` event, then a saved decision for the closest parent directory in
 `trust.json`, then `defaultProjectTrust` (`ask`, `always`, `never`; global
-setting only). `/trust` saves a decision for future processes.
+setting only). `/trust` saves a decision for future processes. A saved decision
+always wins; a folder with no trust-requiring resources is auto-trusted only
+when no decision was saved.
 
 Two footguns worth stating out loud:
 
@@ -76,8 +78,8 @@ completion; the same schema ships in `<pi-package>/schemas/settings.schema.json`
 | `thinkingBudgets` | built-in | Token budgets for minimal/low/medium/high |
 | `enabledModels` | all | Patterns for startup selection and cycling |
 | `hideThinkingBlock` | `false` | Hide thinking in the transcript |
-| `showCacheMissNotices` | `false` | Cache misses, warming, compaction usage |
-| `cacheWarming` | `streaming` | `off`/`streaming`/`idle`; global only, costs money |
+| `notices.cacheMisses`, `notices.cacheWarming`, `notices.compactionCosts`, `notices.reasoningDrops` | `false` | One switch per transcript notice; legacy `showCacheMissNotices` migrates to all four |
+| `cacheWarming` | `idle` | `off`/`streaming`/`idle`; `idle` also warms between runs, global only, costs money |
 
 ### Tools
 
@@ -148,8 +150,8 @@ field by field, and invalid token values error when read.
 |---|---|---|
 | `transport` | `auto` | Or `sse`/`websocket`/`websocket-cached` |
 | `httpProxy` | none | Global only; sets `HTTP_PROXY`/`HTTPS_PROXY` |
-| `httpIdleTimeoutMs` | `300000` | `0` disables |
-| `websocketConnectTimeoutMs` | `15000` | `0` disables |
+| `httpIdleTimeoutMs` | `300000` | `0` or `"disabled"` disables |
+| `websocketConnectTimeoutMs` | `15000` | `0` or `"disabled"` disables |
 | `retry.enabled`, `maxRetries` | `true`, `3` | Agent-level retries |
 | `retry.baseDelayMs`, `retry.maxAgentDelayMs` | `2000`, `60000` | Backoff |
 | `retry.provider.timeoutMs` | `httpIdleTimeoutMs` | Provider request timeout |
@@ -172,9 +174,13 @@ aliases:
 
 Run `/reload`, then verify through Pi itself (`docs/shell-aliases.md`).
 Resources: `packages`, `extensions`, `skills`, `prompts`,
-`themes`, `enableSkillCommands` (`true`). Updates and telemetry:
-`collapseChangelog`, `enableInstallTelemetry`, `enableAnalytics`,
-`warnings.anthropicExtraUsage`.
+`themes`, `enableSkillCommands` (`true`). Updates: `selfUpdateCommand` (argv
+array, global only, `PI_SELF_UPDATE_COMMAND` wins), `collapseChangelog` (also
+condenses extension package changelogs), `enableAnalytics`, and
+`warnings.anthropicExtraUsage`. Pi also stores `lastChangelogVersion`,
+`extensionChangelogVersions`, `trackingId`, and `deviceId` in settings as
+bookkeeping; leave them alone. The install-telemetry setting was removed at
+1.7.
 
 `queueMode` and `websockets` are legacy names that Pi migrates to
 `steeringMode` and `transport`; write the new names.
@@ -215,9 +221,12 @@ belongs to the old runtime and must not reuse session-bound state.
 
 | Variable | Purpose |
 |---|---|
-| `PI_CODING_AGENT_DIR` | Agent directory |
+| `PI_CODING_AGENT_DIR` | Agent directory; overridden by `--agent-dir` |
+| `PI_SELF_UPDATE_COMMAND` | Command `pi update` runs to update Pi; `{packageName}`, `{version}`, `{installSpec}` placeholders |
+| `PI_CLEAR_ON_SHRINK` | `1` clears empty terminal rows when content shrinks; `terminal.clearOnShrink` wins |
+| `OSC7577_TOKEN` | Set by terminals for Program Resume; Pi removes it from child processes |
 | `PI_CODING_AGENT_SESSION_DIR` | Session storage; `--session-dir` wins |
-| `PI_OFFLINE` | Disable automatic network activity |
+| `PI_OFFLINE` | Disable startup network requests to pi.dev (version and catalog checks) |
 | `PI_CODEMODE_MAX_WORKERS` | Codemode workers per process (`2` by default) |
 | `PI_CLIPBOARD_OSC52` | Also copy via OSC 52 for remote clients |
 | `PI_PROGRAM_STATUS` | Force `1`/`0` OSC 7501 status reporting |
@@ -239,6 +248,10 @@ settings apply; the interface changes:
 | A long-lived process driven by a client | `pi --mode rpc` |
 | Session to HTML | `pi --export <session> [output]` |
 | Embedding Pi in another process | the SDK (`docs/sdk.md`) |
+
+`--agent-dir <dir>` isolates settings, auth, models, resources, and default
+session storage for any invocation, including subcommands such as
+`pi --agent-dir <dir> install <source>`.
 
 JSON and RPC modes reserve stdout for protocol records, RPC rejects `@file`, and
 print mode exits non-zero when the final answer was cut off at the output limit
@@ -262,6 +275,10 @@ configuration until the migrated part works.
 `--continue`, `--resume`, `--session`, `--session-id`, `--fork`, `--name`,
 `--no-session`, and `--session-dir` cover storage and lookup. In-session, `/new`,
 `/resume`, `/name`, `/session`, `/tree`, `/fork`, `/clone`, `/compact`,
-`/import`, `/export`, and `/share` operate on the JSONL tree. Sessions are
-grouped by working directory; the active branch is what the model sees, and
-compaction appends a summary without deleting entries.
+`/import`, `/export`, and `/share` operate on the JSONL tree. Each session keeps
+the working directory it was created in; `--resume`, `/resume`, `/session`, and
+`/import` open it there, while `--fork` uses the current directory. If that
+folder is gone, interactive mode offers Continue (run it in the current folder,
+not remembered), Fork (copy it into the current folder with a new ID), or
+Cancel. The active branch is what the model sees, and compaction appends a
+summary without deleting entries.

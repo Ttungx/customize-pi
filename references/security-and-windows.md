@@ -20,7 +20,9 @@ even without trust, so treat them as untrusted input.
 
 Decisions are `--approve`/`--no-approve`, an extension `project_trust` handler,
 a saved decision in `<agent-dir>/trust.json`, then `defaultProjectTrust`.
-Saving via `/trust` only affects future processes.
+Saving via `/trust` only affects future processes. A saved decision always
+wins: a folder with no trust-requiring resources is auto-trusted only when no
+decision was saved.
 
 Isolation that actually bounds damage:
 
@@ -42,7 +44,8 @@ secrets that appeared during the conversation.
 
 Bash resolution order: `shellPath`, then
 `%ProgramFiles%\Git\bin\bash.exe`, then `%ProgramFiles(x86)%\Git\bin\bash.exe`,
-then `bash.exe` on `PATH` (including Cygwin, MSYS2, or legacy WSL Bash). Set
+then Git Bash belonging to the `git.exe` on `PATH` (Git 2.47+), then `bash.exe`
+on `PATH` (including Cygwin, MSYS2, or legacy WSL Bash). Set
 `shellPath` with doubled backslashes in JSON:
 
 ```json
@@ -82,8 +85,8 @@ uses the terminal's cursor while still positioning it for IME.
 
 `Home`/`End` move the editor cursor to the line start or end; the transcript
 top/bottom moved to `Ctrl+Home`/`Ctrl+End`. On Windows and WSL, follow-up is
-`Ctrl+Q` (not `Alt+Enter`), cycle-backward is `Alt+P`, paste-image is `Alt+V`,
-and `app.suspend` has no default.
+`Ctrl+Q` (not `Alt+Enter`), cycle-backward is `Alt+P`, both `Alt+V` and `Ctrl+V`
+paste images, and `app.suspend` has no default.
 
 When a proxy or multiplexer makes detection wrong, override it (settings take
 precedence over the environment):
@@ -102,6 +105,12 @@ Program status (OSC 7501) lets terminals and agent dashboards show `working`,
 confirms support; `PI_PROGRAM_STATUS=1` sends unconditionally and `0` disables.
 tmux and screen do not forward them.
 
+Program Resume (OSC 7577): when the terminal sets `OSC7577_TOKEN`, Pi reports a
+`pi --session <id>` command that also carries `--agent-dir`/`--session-dir` and
+the original restriction and resource flags. The terminal runs it in the
+session's directory and only resumes a command its own rules trust. Pi removes
+the token from child processes so they cannot replace the command.
+
 ## Keybindings
 
 `<agent-dir>/keybindings.json` maps action ids to one key or a list, with
@@ -119,8 +128,12 @@ Frequently rebound actions: `app.interrupt`, `app.clear`, `app.editor.external`,
 
 ## Sessions and context
 
-Sessions are JSONL trees grouped by working directory, with the active branch
-supplying conversation history.
+Sessions are JSONL trees that keep the working directory they were created in;
+`--resume`, `/resume`, `/session`, and `/import` open them there, while `--fork`
+uses the current directory. If the folder no longer exists, interactive mode
+offers Continue (run in the current folder, not remembered), Fork (copy into the
+current folder with a new ID), or Cancel; other modes exit with an error. The
+active branch supplies conversation history.
 
 | Command | Result |
 |---|---|

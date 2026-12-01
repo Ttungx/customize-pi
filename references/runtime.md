@@ -1,9 +1,10 @@
 # Pi runtime reference
 
-Use this file for models, `models.json`, providers and auth, classifier and
-image models, virtual models, and the extension API. Confirm exact types in the
-installed `docs/models.md`, `docs/models-configuration.md`, `docs/providers.md`,
-`docs/extensions.md`, `docs/custom-provider.md`, and `docs/virtual-models.md`.
+Use this file for models, `models.json`, providers and auth, decision
+(`classifier`) and image models, virtual models, and the extension API. Confirm
+exact types in the installed `docs/models.md`, `docs/models-configuration.md`,
+`docs/providers.md`, `docs/extensions.md`, `docs/custom-provider.md`, and
+`docs/virtual-models.md`.
 
 ## Authentication and model selection
 
@@ -14,6 +15,9 @@ behavior. Keep `auth.json` private.
 
 - `/login` and `/logout` manage stored credentials; `/login` also offers
   Radius and headless flows such as pasting an Anthropic authorization code.
+  `pi auth login <provider>` and `pi auth logout <provider>` do the same from a
+  shell without starting a session; `--api-key` saves a key and `--no-browser`
+  uses device-code or copy-code sign-in.
 - `pi auth check|print-api-key|print-bearer-token --provider <id>|--model <id>`
   resolves credentials non-interactively. `check` prints `ready`, `not_ready`,
   or `invalid` and exits 0/1/2; `--json` and `--credentials` shape the output;
@@ -61,12 +65,20 @@ override metadata on a built-in model. Add
 - `promptCache: { "short": seconds, "long": seconds }` declares best-effort
   cache lifetimes. Models without a lifetime for the active tier are not
   eligible for `cacheWarming`.
+- `thinkingLevelMap` chooses which levels `/thinking` offers and the provider
+  value sent for each; `null` hides a level. `xhigh` and `max` are opt-in and
+  appear only when mapped to a provider string. Set it on a custom model or in
+  a `modelOverrides` entry, not in `settings.json`.
 - `samplingParams` and `samplingParamsByThinkingLevel` apply to
   `openai-completions`, `openai-responses`, and `azure-openai-responses` only.
   Pi clamps the level first, then merges model defaults, the level override, and
   request parameters, later values winning per key.
 - `compat` fields describe verified endpoint differences. Never enable one just
-  because a service advertises compatibility.
+  because a service advertises compatibility. Common fixes: `supportsMessageThreads`
+  for a gateway forwarding Anthropic threads, `promptCacheKeyMode: "disabled"`
+  for proxies that reject cache keys, `requiresNonNullAssistantContent` and
+  `requiresToolsWithToolHistory` for OpenAI-compatible proxies, and
+  `supportsStrictMode` for Gemini 3+ models served under IDs without a version.
 
 `/model` reloads the file. `docs/models-configuration.md` is a generated
 reference for every provider, model, override, and compatibility field, so
@@ -76,8 +88,8 @@ cached catalog data works offline.
 ## Local models
 
 llama.cpp is integrated rather than configured through `models.json`: start
-`llama-server` without `--model` so it runs as a router, connect with
-`/login llama.cpp` (default `http://127.0.0.1:8080`), and load a GGUF with
+`llama serve` without `--model` so it runs as a router, connect with
+`/login llama.cpp` (default `http://127.0.0.1:9931`), and load a GGUF with
 `/llama` before selecting it in `/model`, because only loaded models appear
 there. The built-in extension is `builtin:llama.cpp`, and
 `--no-models-autoload` keeps loading explicit. For Ollama, LM Studio, vLLM,
@@ -88,15 +100,16 @@ SGLang, and proxies, use a compatible endpoint in `models.json` instead.
 | Type | Reached through | Notes |
 |---|---|---|
 | `chat` | `/model`, `Ctrl+P` | Normal conversation models |
-| `classifier` | Codemode `models.classify()`, `ctx.modelRegistry.classify()` | Typed questions, no chat |
-| `image` | Codemode `models.generateImages()`, `ctx.modelRegistry.generateImages()` | Prompt and optional input images |
+| `classifier` | Codemode `models.classify()`, `ctx.modelRegistry.classify()` | Decision models: typed questions, no chat |
+| `image` | Codemode `models.generateImages()`, `ctx.modelRegistry.generateImages()` | Prompt, optional input images, optional `{ aspectRatio, size }` |
 
-Classifier options at 1.4: TypeSafe Jev (`typesafe`, `openrouter`,
+Decision models at 1.7: TypeSafe Jev (`typesafe`, `openrouter`,
 `cloudflare-workers-ai`, `vercel-ai-gateway`, `opencode`), Cloudflare Clef,
-Clef Flash, and Clef Omni (`cloudflare-workers-ai`, `openrouter`), and OpenAI
-GPT-6 Luna (`openai`, Decisions API). Luna needs `OPENAI_API_KEY`; ChatGPT
-sign-in does not work with the Decisions API, so log out of `openai` to use the
-key.
+Clef Flash, and Clef Omni (`cloudflare-workers-ai`, `openrouter`), OpenAI GPT-6
+Luna (`openai`, Decisions API), and `gpt-6-luna-decisions` /
+`microsoft-decision-1` through GitHub Copilot. Luna needs `OPENAI_API_KEY`;
+ChatGPT sign-in does not work with the Decisions API, so log out of `openai` to
+use the key.
 
 Classifiers answer `choice`, `score`, and `bool` questions about a JSON `state`,
 and models whose `input` includes `"image"` also accept `images` (PNG/JPEG for
@@ -104,10 +117,11 @@ Jev, up to four PNG/JPEG/WebP for Clef). Each `compat.imageInput` setting decide
 the request format for a proxied service; OpenRouter accepts TypeSafe-format
 image requests but silently drops the images.
 
-Image models are the OpenRouter image catalog, for example
-`google/gemini-2.5-flash-image`. Generated images are not saved by Pi: pass each
-block to `image()`, which also writes a temp file whose path is returned.
-Classifier and image usage counts toward session cost.
+Image models come from the OpenRouter catalog (for example
+`google/gemini-2.5-flash-image`) and from Radius when the organization enables
+them. Generated images are not saved by Pi: pass each block to `image()`, which
+also writes a temp file whose path is returned. Decision and image usage counts
+toward session cost.
 
 Use `models.getAvailableOfType(type)` to find IDs that work with the current
 credentials, because IDs differ per provider (`typesafe/jev-latest` versus
@@ -131,7 +145,7 @@ providers, virtual models, MCP servers, renderers, lifecycle handlers, state, an
 UI. Build an extension for behavior; use settings or a skill for anything that is
 only configuration or instructions.
 
-Lifecycle shape at 1.4: `input` → `before_agent_start` → `agent_start` → turns
+Lifecycle shape at 1.7: `input` → `before_agent_start` → `agent_start` → turns
 (`turn_start`, `context`, `context_with_system`, provider hooks, `turn_end`) →
 `agent_end` → `agent_before_settle` → `agent_settled`. Session startup runs
 `project_trust` when needed, then `session_start` and `resources_discover`;
@@ -148,6 +162,11 @@ Practices that keep extensions correct:
 - Declare `outputSchema` and return matching `structuredContent` for data. The
   model sees `content`, scripts see `structuredContent`. To report a failure that
   still carries data, return `isError: true` instead of throwing.
+- Tool arguments are validated as JSON Schema by `@earendil-works/pi-schema`;
+  TypeBox refinements, codecs, and `Format.Set()` formats outside JSON Schema
+  do not run, so enforce them in `execute()`.
+- Treat `render()` output as read-only, including `super.render()` arrays from
+  `Container` subclasses; copy before modifying.
 - `ctx.executeTool()` runs nested calls through validation and the `tool_call`/
   `tool_result` pipeline with `parentToolCallId` and `<parent id>/<n>` ids.
   Nested usage is added to the calling tool's result.

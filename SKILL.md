@@ -1,8 +1,8 @@
 ---
 name: customize-pi
 metadata:
-  version: "1.4.0"
-description: "Customize the Pi coding agent (pi.dev) — settings.json, keybindings.json, mcp.json and MCP OAuth, models.json, providers/auth, codemode, extensions, skills, prompt templates, themes, Pi packages, project trust, sessions, and terminal/Windows setup. Use this skill whenever the user wants to change, add, fix, migrate, review, or explain any Pi configuration or Pi-native resource, including files under ~/.pi/agent/, a project .pi/, ~/.agents/skills/, or project .agents/skills/, and whenever a Pi command or behavior misbehaves (`pi mcp`, `/mcp`, `/settings`, `/model`, `/reload`, trust prompts, fullscreen TUI, shell selection, package loading). Covers Pi 1.4. Do not use it for the user's application code or for configuring a different agent such as Claude Code, Codex, or opencode."
+  version: "1.7.0"
+description: "Customize the Pi coding agent (pi.dev) — settings.json, keybindings.json, mcp.json and MCP OAuth, models.json, providers/auth, codemode, extensions, skills, prompt templates, themes, Pi packages, project trust, sessions, and terminal/Windows setup. Use this skill whenever the user wants to change, add, fix, migrate, review, or explain any Pi configuration or Pi-native resource, including files under ~/.pi/agent/, a project .pi/, ~/.agents/skills/, or project .agents/skills/, and whenever a Pi command or behavior misbehaves (`pi mcp`, `/mcp`, `/settings`, `/model`, `/reload`, trust prompts, fullscreen TUI, shell selection, package loading). Covers Pi 1.7. Do not use it for the user's application code or for configuring a different agent such as Claude Code, Codex, or opencode."
 ---
 
 # Customize Pi
@@ -13,12 +13,14 @@ extensions, skills, prompt templates, themes, and Pi packages. This skill
 routes a customization request to the right file, the right scope, and the
 right verification step, so the change lands where Pi will actually load it.
 
-Verified against Pi **1.4.0** (2026-10-21). Pi moves fast and minor releases
-carry breaking changes: 1.0 made fullscreen the default, 1.0.3 renamed the
-`azure-openai-responses` provider to `azure`, 1.2 moved the theme schema and
-made theme objects strict, 1.4 changed what `compaction.reserveTokens` means.
-So treat every exact field, default, and command here as "verified at 1.4.0,
-confirm again if `pi --version` reports something newer".
+Verified against Pi **1.7.0** (2026-11-27). Pi moves fast and minor releases
+carry breaking changes: 1.0 made fullscreen the default, 1.2 moved the theme
+schema and made theme objects strict, 1.4 changed what
+`compaction.reserveTokens` means, 1.5 moved tool-argument validation to
+`@earendil-works/pi-schema`, 1.6.1 replaced `showCacheMissNotices` with
+`notices.*`, and 1.7 removed install telemetry. So treat every exact field,
+default, and command here as "verified at 1.7.0, confirm again if
+`pi --version` reports something newer".
 
 The `version` entry under `metadata` mirrors the Pi release this skill
 documents, so the installed skill, the git tag, and the Pi changelog stay
@@ -67,7 +69,8 @@ Two maintenance shortcuts are easy to forget:
 - `references/resources.md`: skills, prompt templates, context and system-prompt
   files, themes, Pi packages.
 - `references/runtime.md`: models, `models.json`, providers and auth, local
-  models, classifier and image models, virtual models, the extension API.
+  models, decision (`classifier`) and image models, virtual models, the
+  extension API.
 - `references/security-and-windows.md`: trust and isolation, native Windows
   shells, fullscreen terminal behavior, keybindings, session commands.
 
@@ -91,7 +94,7 @@ the fewest moving parts to audit and undo.
 | A key binding or a palette | `keybindings.json`, `themes/<name>.json` | Hot-reload or `/reload`, no code |
 | New executable behavior: tool, command, provider, UI | an extension | Needs the runtime, and runs with the user's OS permissions |
 | Shipping any of the above to other people | a Pi package | One install, declared resources, pinned ref |
-| Trying something without touching the real configuration | `PI_CODING_AGENT_DIR`, `pi -e <source>` | Isolated scope, easy to discard |
+| Trying something without touching the real configuration | `PI_CODING_AGENT_DIR`, `--agent-dir`, `pi -e <source>` | Isolated scope, easy to discard |
 
 When two mechanisms both work, prefer the one lower in that table: it is
 cheaper to review, revert, and explain.
@@ -109,7 +112,7 @@ layer failed — scope, trust, load, or override — before editing anything.
 | A skill, template, or theme is not listed, or a skill never triggers | `/reload`, the startup resource listing, `pi config` | Missing description, name collision, wrong directory, project trust, extra keys in a strict theme, a theme file not named `<name>.json`, or a description too vague to route (`/skill:name` forces it) |
 | An extension's tool or command is missing | `pi config` for the resource list and scope, then startup diagnostics | Disabled through `-builtin:`, `--no-extensions`, or a package filter; a load error; or a tool registered inactive that nothing activates |
 | An MCP server shows no tools | `pi mcp list` (exits 1 on failure), then `/mcp` for the error and stderr tail | `enabled: false`, untrusted `.pi/mcp.json`, rejected SSE URL, name collision, or a `codemode`/`deferred` tool that was never declared by design |
-| MCP sign-in repeats or silently loses access | the sign-in state in `/mcp`, then the server's `oauth` entry | Scope mismatch, `authServerMetadataUrl` naming the wrong issuer, or client registration the server refuses |
+| MCP sign-in repeats or silently loses access | the sign-in state in `/mcp`, then the server's `oauth` entry | Scope mismatch, `authServerMetadataUrl` naming the wrong issuer, or client registration the server refuses (`oauth.clientRegistration: "dcr"` forces registration) |
 | A model is absent from `/model` | `pi auth check --provider <id>`, then the catalog | No usable credential, a `models.json` override, or an image/classifier model that only codemode can reach |
 | Rendering or transcript state looks wrong | `/debug`, which writes rendered lines and messages to `pi-debug.log` in the agent directory | Capability misdetection or stale session state |
 
@@ -126,7 +129,9 @@ because most real problems are contradictions between scopes.
 - Two scopes disagree: project settings override user settings and resource
   lists combine, so a "broken" value is often shadowed rather than ignored.
 - Legacy keys: `queueMode` and `websockets` were migrated to `steeringMode` and
-  `transport`; write the current name and keep what the old value meant.
+  `transport`, and `showCacheMissNotices` to `notices.*`; write the current
+  name and keep what the old value meant. The install-telemetry setting
+  and environment variable were removed at 1.7, so delete them.
 - Secrets in the wrong place: tokens in project settings, `mcp.json`, a skill, or
   anything committed. They belong in `/login`, `auth.json`, `${ENV}`, or a
   whole-value `!command`.
@@ -141,10 +146,10 @@ because most real problems are contradictions between scopes.
 
 ## Locations and scope
 
-The agent directory defaults to `~/.pi/agent`; `PI_CODING_AGENT_DIR` overrides
-it. User configuration is global, applies to every project, and is always
-loaded. Project configuration lives under `.pi/` and loads only after project
-trust is granted.
+The agent directory defaults to `~/.pi/agent`; `PI_CODING_AGENT_DIR` or
+`--agent-dir` overrides it (`--agent-dir` wins). User configuration is global,
+applies to every project, and is always loaded. Project configuration lives
+under `.pi/` and loads only after project trust is granted.
 
 | Path | Responsibility |
 |---|---|
@@ -185,8 +190,8 @@ Apply deliberately:
 - Put personal defaults in the agent directory and team behavior under `.pi/`,
   so the change is loaded by the people and projects that should get it.
 - Prefer the documented management surface where one exists: `/settings` for
-  preferences, `/mcp` for servers, `/login` for credentials, `pi install` for
-  packages, `pi mcp add` for servers from a shell.
+  preferences, `/mcp` for servers, `/login` or `pi auth login` for credentials,
+  `pi install` for packages, `pi mcp add` for servers from a shell.
 - Keep secrets out of anything that is copied verbatim or committed: use
   `/login`, `auth.json`, `${ENV_VAR}` interpolation, or a whole-value
   `!command`. Never paste a token into a project file, skill, or report.
@@ -216,9 +221,10 @@ default model and thinking level only affect new sessions.
 
 ## settings.json
 
-Pi 1.4 defaults that matter in conversation: `theme: "system"`,
+Pi 1.7 defaults that matter in conversation: `theme: "system"`,
 `tuiMode: "fullscreen"`, `quietStartup: false`, default tools `read`, `bash`,
-`edit`, `write`, automatic compaction, and agent-level retries. Set
+`edit`, `write`, automatic compaction, agent-level retries,
+`cacheWarming: "idle"`, and all `notices.*` off. Set
 `tuiMode: "regular"` when the user wants native terminal scrollback, and
 `quietStartup: "header"` to keep the version/key hints while hiding the model
 scope line and resource listing.
@@ -269,9 +275,10 @@ when the user wants a different implementation or a feature Pi does not ship.
 pi mcp add <name> -- <command> [args...]
 pi mcp add <name> --url https://example.com/mcp
 pi mcp add -l <name> --env API_KEY='${TOOLS_KEY}' -- uvx tools-mcp
+pi mcp add <name> --url https://example.com/mcp --oauth-client-registration auto
 pi mcp list [--json]
-pi mcp login <name>
-pi mcp logout <name>
+pi mcp login <name> [-l]
+pi mcp logout <name> [-l]
 pi mcp remove <name>
 ```
 
@@ -281,7 +288,10 @@ changes back to the defining file. A project entry without `command`, `url`, or
 `type` is a partial override that changes only `enabled`, `exposure`, and
 `toolExposure` of the user-level server with the same name.
 
-Exposure is one of `codemode` (default), `deferred`, `direct`, or `hidden`
+OAuth defaults to `clientRegistration: "auto"`: Pi identifies with its Client
+ID Metadata Document when the server supports it and otherwise registers a
+client. Use `"dcr"` when a server rejects the document, or `"cimd"` to require
+it. Exposure is one of `codemode` (default), `deferred`, `direct`, or `hidden`
 (`codemode-deferred` is an accepted alias). `direct` declares tools to the
 model, `codemode` makes them callable from scripts without declaring them,
 `deferred` lets `tool_search` load them, and `hidden` keeps them unreachable.
@@ -335,14 +345,16 @@ forms, and package manifest rules.
 
 ## Models, providers, auth, and extensions
 
-Use `/login` and `/logout` for credentials; keep `auth.json` private. Keys may
-also come from the environment, `models.json` `apiKey`, or a command. Use
-`models.json` for OpenAI-, Anthropic-, Google-, or Azure-compatible endpoints,
+Use `/login` and `/logout` for credentials; `pi auth login <provider>` and
+`pi auth logout <provider>` do the same from a shell without starting a session.
+Keep `auth.json` private. Keys may also come from the environment,
+`models.json` `apiKey`, or a command. Use `models.json` for OpenAI-, Anthropic-,
+Google-, or Azure-compatible endpoints,
 and build a provider extension only for custom auth, discovery, or wire
 protocols.
 
-Pi distinguishes `chat`, `image`, and `classifier` models. Only chat models
-appear in `/model`; image and classifier models are reached from codemode
+Pi distinguishes `chat`, `image`, and `classifier` (decision) models. Only chat
+models appear in `/model`; image and decision models are reached from codemode
 (`models.generateImages()`, `models.classify()`) or from extensions through
 `ctx.modelRegistry`. Their usage is billed to the session.
 
@@ -359,17 +371,22 @@ names or TypeScript types; those APIs move faster than config formats.
 ## Windows and terminal notes
 
 Native Windows uses Git Bash by default. Pi checks `shellPath`, then Git Bash
-under `%ProgramFiles%` and `%ProgramFiles(x86)%`, then `bash.exe` on `PATH`.
-Add `powershell` to `defaultTools` (`["-bash", "+powershell"]` keeps the rest)
-when the model should use PowerShell natively; `!` and `!!` editor commands keep
-using Bash. On Windows and WSL, follow-up defaults to `Ctrl+Q` because Windows
-Terminal reserves `Alt+Enter`, and `app.suspend` has no default.
+under `%ProgramFiles%` and `%ProgramFiles(x86)%`, then Git Bash belonging to the
+`git.exe` on `PATH`, then `bash.exe` on `PATH`. Add `powershell` to
+`defaultTools` (`["-bash", "+powershell"]` keeps the rest) when the model
+should use PowerShell natively; `!` and `!!` editor commands keep using Bash. On
+Windows and WSL, follow-up defaults to `Ctrl+Q` because Windows Terminal
+reserves `Alt+Enter`, both `Ctrl+V` and `Alt+V` paste, and `app.suspend` has no
+default.
 
 Fullscreen is the default and owns the viewport, so native scrollback is gone
 until `tuiMode: "regular"`. Terminals that misreport capabilities can be
 corrected with `terminal.hyperlinks`, `terminal.images`, `terminal.trueColor`
 (settings win over `PI_HYPERLINKS`, `PI_IMAGE_PROTOCOL`, `PI_TRUE_COLOR`). OSC
 7501 program status lets terminals and dashboards show working/blocked/done.
+Terminals that support Program Resume (OSC 7577) get a `pi --session <id>`
+command with `--agent-dir`/`--session-dir` and the original restriction flags;
+the terminal must trust that exact command before it will resume.
 
 ## Security checklist
 

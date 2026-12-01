@@ -6,7 +6,7 @@ extensions, skills, prompt templates, themes, Pi packages, models and auth,
 keybindings, project trust, sessions, and Windows/terminal setup.
 
 The skill's `version` tracks the Pi release it documents. This checkout is
-**1.4.0**; a mismatch with `pi --version` is the signal to re-verify details
+**1.7.0**; a mismatch with `pi --version` is the signal to re-verify details
 before editing someone's configuration.
 
 ## Install
@@ -24,7 +24,7 @@ cp -r customize-pi <project>/.pi/skills/
 Or install it as a Pi package straight from git:
 
 ```bash
-pi install git:github.com/Ttungx/customize-pi@v1.4.0
+pi install git:github.com/Ttungx/customize-pi@v1.7.0
 ```
 
 Then run `/reload` and check that `customize-pi` appears in the startup

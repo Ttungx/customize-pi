@@ -16,11 +16,12 @@ pi mcp add <name> -- <command> [args...]         # --env KEY=VALUE, --cwd <dir>
 pi mcp add <name> --url https://example.com/mcp  # --header, --bearer-token-env-var
 pi mcp add <name> --url ... --oauth-client-id <id> --oauth-client-secret <secret> \
   --oauth-callback-port 8765 --oauth-client-name "Pi"
+pi mcp add <name> --url ... --oauth-client-registration auto|cimd|dcr
 pi mcp add <name> ... --exposure codemode --description "What it offers"
 pi mcp add -l <name> -- ...                      # write .pi/mcp.json
 pi mcp list [--json]                            # connects; exits 1 on failure
-pi mcp login <name> [--timeout 300]
-pi mcp logout <name>
+pi mcp login <name> [-l] [--timeout 300]
+pi mcp logout <name> [-l]
 pi mcp remove <name>
 ```
 
@@ -131,7 +132,7 @@ OAuth applies to HTTP servers without an `Authorization` header.
 | `clientId`, `clientSecret`, `callbackPort`, `callbackUrl` | Pre-registered client; redirect must match |
 | `scope` | Space-separated scopes for servers that advertise none; later scope requests are added |
 | `clientName` | Send another name while registering, for servers that allowlist clients |
-| `clientRegistration: "cimd"` | Identify via Pi's Client ID Metadata Document instead of registering; cannot be combined with `clientId`/`clientName` |
+| `clientRegistration` | `auto` (default) uses Pi's Client ID Metadata Document when supported and otherwise registers; `dcr` always registers; `cimd` always uses the document. `cimd` cannot be combined with `clientId`/`clientName` |
 | `authServerMetadataUrl` | Override broken discovery; HTTPS only outside loopback |
 
 Pi checks RFC 9728 protected-resource metadata, RFC 8414 issuer metadata, and
@@ -196,8 +197,9 @@ Globals:
 | `models` | `getModelsOfType`, `getAvailableOfType`, `getModelOfType`, `classify`, `generateImages` |
 
 What a call resolves to depends on the tool. Tools with an output schema resolve
-to data: `bash` gives `{ output, truncated, full_output_path?, exit_code,
-wall_time_seconds }` and keeps up to 1 MiB of output, also on non-zero exit.
+to data: `bash` gives `{ output, truncated, full_output_path?, full_output_error?,
+exit_code, wall_time_seconds }` and keeps up to 1 MiB of output, also on
+non-zero exit; `full_output_error` says why a temp file could not be saved.
 MCP tools give their `CallToolResult` including `isError` and
 `structuredContent`. `read` gives text, or an image block for an image file that
 `image()` can show. Other tools give their text output. Failures reject with an
@@ -227,5 +229,9 @@ do not fit are found with `searchTools()`.
 
 `models.classify()` and `models.generateImages()` run with the session's
 credentials and never throw on provider errors: check `stopReason` and
-`errorMessage`. At most four run at once per script, and their usage is added to
-the codemode result and to the session cost.
+`errorMessage`. `generateImages(model, context, options?)` accepts an optional
+`{ aspectRatio, size }`, such as `{ "aspectRatio": "16:9", "size": "2K" }`;
+other option keys throw. At most four run at once per script, and their usage is
+added to the codemode result and to the session cost. Image models include
+OpenRouter's catalog and Radius's image models; decision models include GitHub
+Copilot's `gpt-6-luna-decisions` and `microsoft-decision-1`.

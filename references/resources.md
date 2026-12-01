@@ -159,6 +159,12 @@ eligible for the package gallery, and `pi.image`/`pi.video` add previews.
 }
 ```
 
+After an update, an extension package's `CHANGELOG.md` (or the path in
+`pi.changelogPath`, `""` to disable) is shown under Extension Updates on the
+next fresh launch; `collapseChangelog` condenses it to one line per package.
+Only packages that load at least one extension show one, and `/changelog` does
+not include package changelogs.
+
 Package filters in settings narrow what loads: omit a resource type to load
 everything the package allows, use `[]` for none, `!pattern` to exclude globs,
 `+path` to include one exact path, and `-path` to exclude one exact path.
