@@ -87,7 +87,7 @@ completion; the same schema ships in `<pi-package>/schemas/settings.schema.json`
 |---|---|---|
 | `defaultTools` | `read`, `bash`, `edit`, `write` | Plain names replace; `+name`/`-name` adjust |
 | `codemode.mode` | `on` | `only` hides active tools and routes them through scripts |
-| `codemode.inlineBudget` | `3000` | Estimated tokens for inline tool declarations |
+| `codemode.inlineBudget` | `0` | Estimated tokens for declarations in the codemode prompt section; scripts use `api()` for lookup |
 
 Built-in tools: `read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`,
 `ls`. Built-in extensions register `codemode` and `tool_search` inactive; the
@@ -178,9 +178,10 @@ Resources: `packages`, `extensions`, `skills`, `prompts`,
 array, global only, `PI_SELF_UPDATE_COMMAND` wins), `collapseChangelog` (also
 condenses extension package changelogs), `enableAnalytics`, and
 `warnings.anthropicExtraUsage`. Pi also stores `lastChangelogVersion`,
-`extensionChangelogVersions`, `trackingId`, and `deviceId` in settings as
-bookkeeping; leave them alone. The install-telemetry setting was removed at
-1.7.
+`extensionChangelogVersions`, `radiusIntroShown`, `trackingId`, and `deviceId`
+in settings as bookkeeping; leave them alone. `radiusIntroShown` can remain as legacy state,
+but the one-time startup Radius intro no longer plays at 1.10. The
+install-telemetry setting was removed at 1.7.
 
 `queueMode` and `websockets` are legacy names that Pi migrates to
 `steeringMode` and `transport`; write the new names.
@@ -212,7 +213,8 @@ bookkeeping; leave them alone. The install-telemetry setting was removed at
 | `/mcp` enable, disable, exposure, reconnect | Applies to the session |
 | Saved project-trust decision | New Pi process |
 | Default model/thinking for new sessions | New sessions |
-| Tools removed in `defaultTools` or disabled in-session | Restart to restore |
+| Tools removed from `defaultTools` | New process to apply the removal |
+| Tool disabled in-session but still configured | New process to re-enable it |
 
 `/reload` also reloads the extension runtime: code after `await ctx.reload()`
 belongs to the old runtime and must not reuse session-bound state.

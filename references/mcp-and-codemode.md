@@ -2,7 +2,8 @@
 
 Use this file for `mcp.json`, server exposure, OAuth, MCP resource tools, and
 the codemode script API. Confirm details in the installed `docs/mcp.md`,
-`docs/codemode.md`, and the MCP section of `docs/cli.md`.
+`docs/codemode.md`, `schemas/mcp.schema.json`, and the MCP section of
+`docs/cli.md`.
 
 ## Files and commands
 
@@ -39,6 +40,7 @@ project override. Shell-level `pi mcp` commands do not load extensions.
 
 ```json
 {
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
   "mcpServers": {
     "local-tools": {
       "command": "npx",
@@ -60,6 +62,10 @@ project override. Shell-level `pi mcp` commands do not load extensions.
 }
 ```
 
+Add the schema URL for editor validation: Pi preserves unknown fields at load
+time, so a mistyped field can otherwise change behavior without a validation
+error.
+
 Stdio servers use `command`, `args`, `env`, `cwd`; HTTP servers use `url`,
 `headers`, `oauth`. Both accept `timeout` (seconds, default 60), `enabled:
 false` (keep the entry without connecting), `exposure`, `toolExposure`, and
@@ -68,7 +74,8 @@ false` (keep the entry without connecting), `exposure`, `toolExposure`, and
 endpoint instead. `command` is one executable, not a shell string. Relative
 `cwd` resolves against the session directory; a leading `~/` names the home
 directory. `env`/`headers` values interpolate `${NAME}` and may be a whole-value
-`!command`. Invalid entries are reported and skipped.
+`!command`. Both types also accept `protocol`: `"auto"` (default) or
+`"2026-07-28"`. Invalid entries are reported and skipped.
 
 `autoEnableCodemode: false` (top level, project overrides user) stops Pi from
 activating codemode for MCP servers automatically.
@@ -88,19 +95,29 @@ Tool names are `mcp__<server>__<tool>` with every other character replaced by
 only in `-` and `_` count as the same server, and a file-configured server
 overrides an extension-registered one with the same name.
 
+## Protocol versions
+
+With `protocol: "auto"`, Pi starts with `initialize` and uses the stateless
+2026-07-28 revision only when the server rejects that handshake. Set
+`protocol: "2026-07-28"` to force the stateless revision for a server that also
+speaks the earlier one. Stateless servers follow tool-list changes over
+`subscriptions/listen`; Pi answers workspace-root requests but fails requests
+for elicitation or sampling, which it does not support.
+
 ## Exposure
 
 | Exposure | Behavior |
 |---|---|
-| `codemode` (default) | Callable from scripts; not declared; listed only via `searchTools`/`ALL_TOOLS` |
+| `codemode` (default) | Callable from scripts; not declared; found with `api()` or `searchTools()` |
 | `deferred` | Not declared until `tool_search` loads a match for the next call |
 | `direct` | Declared like a built-in tool and also callable from scripts |
 | `hidden` | Registered but unreachable |
 
-`codemode-deferred` is accepted as an alias for `codemode`. `toolExposure`
-overrides per tool using exact names or `*` patterns; exact names win over
-patterns and, among patterns, the first match wins. A `hidden` server can still
-expose selected tools:
+`codemode-deferred` is accepted as an alias for `codemode`. A `direct` tool
+whose parameter name a provider rejects is reached through codemode instead,
+and `/mcp` reports why. `toolExposure` overrides per tool using exact names or
+`*` patterns; exact names win over patterns and, among patterns, the first match
+wins. A `hidden` server can still expose selected tools:
 
 ```json
 { "exposure": "deferred",
@@ -111,12 +128,13 @@ expose selected tools:
 `mcp__dev-radius`, `mcp__dev_radius`, `dev-radius`, or `dev_radius`.
 
 Startup behavior: enabled servers connect in the background. The first prompt
-waits up to 10 seconds only for servers with `direct` tools. Codemode scripts
-wait for the servers they name; `searchTools()`/`ALL_TOOLS`, `tool_search`, and
-the resource tools wait for all. Because the codemode description does not list
-MCP tools, it does not change as servers connect. HTTP errors (408, 429, 5xx)
-are retried twice; tool calls are never retried. Text over 20 KB reaches the
-model with its middle elided around a `…N chars truncated…` marker and the full
+waits up to 10 seconds only for servers with `direct` tools. While a server with
+`codemode` or `deferred` tools has none registered, it is a pending namespace
+shown as connecting. Only calls and lookups that name it wait, for up to one
+minute; a search across namespaces answers immediately and lists namespaces
+still connecting. `tool_search` and the resource tools wait for all servers.
+HTTP errors (408, 429, 5xx) are retried twice; tool calls are never retried.
+Text over 20 KB reaches the model with its middle elided around a `…N chars truncated…` marker and the full
 text in a temp file; scripts still receive the whole result.
 
 ## OAuth and provider tokens
@@ -193,8 +211,14 @@ Globals:
 | `text(value)`, `image(value)`, `console.log(...)` | Add output items |
 | `return value`, `exit()` | Return a value like `text()`, or end successfully |
 | `store(key, value)` / `load(key)` | Small JSON state across calls, per branch |
-| `ALL_TOOLS`, `searchTools(q, {limit, namespace})`, `describeTool(name)`, `describeNamespace(name)` | Discovery |
+| `api(...)` | Compact TypeScript lookup by namespace, tool name, or search; ask for several items in one call |
+| `ALL_TOOLS`, `searchTools(q, {limit, namespace})`, `describeTool(name)`, `describeNamespace(name)` | Direct discovery APIs, still available |
 | `models` | `getModelsOfType`, `getAvailableOfType`, `getModelOfType`, `classify`, `generateImages` |
+
+Lookup accepts spellings such as `api("github")`,
+`api("mcp__github__get_me")`, and `api({ query: "latest release" })`; use one
+call with several arguments to fetch everything needed. Tool calls also accept
+a unique name that differs only in case or punctuation, such as `tools.Bash`.
 
 What a call resolves to depends on the tool. Tools with an output schema resolve
 to data: `bash` gives `{ output, truncated, full_output_path?, full_output_error?,
@@ -223,15 +247,15 @@ arrival order and fail if no worker frees up within 60 seconds or before their
 
 Presentation: `codemode.mode: "on"` (default) leaves declared tools visible and
 notes how to call them from scripts; `"only"` hides active tools and lists them
-in the codemode description instead. `codemode.inlineBudget` (default 3000
-estimated tokens) caps the declarations inlined in the description; tools that
-do not fit are found with `searchTools()`.
+in the codemode system-prompt section instead. `codemode.inlineBudget` (default
+0 estimated tokens) caps declarations in that section, except for tools that
+`only` hides. Scripts use `api()` for declarations that are not inlined.
 
 `models.classify()` and `models.generateImages()` run with the session's
 credentials and never throw on provider errors: check `stopReason` and
 `errorMessage`. `generateImages(model, context, options?)` accepts an optional
 `{ aspectRatio, size }`, such as `{ "aspectRatio": "16:9", "size": "2K" }`;
 other option keys throw. At most four run at once per script, and their usage is
-added to the codemode result and to the session cost. Image models include
-OpenRouter's catalog and Radius's image models; decision models include GitHub
-Copilot's `gpt-6-luna-decisions` and `microsoft-decision-1`.
+added to the codemode result and to the session cost. Use
+`models.getAvailableOfType()` and the installed `docs/models.md` for the current
+decision and image provider matrix rather than hard-coding a catalog snapshot.

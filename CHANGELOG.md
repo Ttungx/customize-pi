@@ -2,6 +2,54 @@
 
 The version number mirrors the Pi release the skill documents.
 
+## 1.10.0 - 2026-12-11
+
+Re-verified the whole skill against Pi 1.10.0, covering every release from 1.7.0.
+The 1.8–1.10 series changed MCP protocols and validation, codemode discovery and
+connection waiting, local-model selection, provider authentication, and several
+extension contracts. The five-reference routing layout remains unchanged.
+
+### Corrected
+
+- `codemode.inlineBudget` now defaults to `0`, not `3000`. Tool declarations
+  live in the codemode system-prompt section, and `api()` is the primary lookup.
+- Connecting MCP servers with indirect tools are pending namespaces at 1.10.
+  Only calls and lookups that name one wait; cross-namespace searches answer
+  immediately and identify namespaces still connecting.
+- With llama.cpp router autoload, `/model` is not limited to loaded models. It
+  also lists unloaded presets, Hugging Face cache entries, and `--models-dir`
+  models, with labels that distinguish duplicate and draft entries.
+- OpenRouter's `openrouter-images` API now means `POST /images`; old
+  chat-completions image entries must use `openrouter-chat-images`.
+- Invalid keybindings now warn at startup or reload and fall back to defaults
+  rather than disappearing silently.
+- Split the reload guidance for removed versus manually disabled tools: a new
+  process applies a `defaultTools` removal or re-enables a configured tool.
+
+### Added
+
+- `mcp.schema.json` and the MCP `protocol: "2026-07-28"` option, including the
+  default handshake fallback and the stateless revision's support boundaries.
+- Codemode `api()` lookups, case/punctuation-normalized tool calls, and the
+  current discovery behavior; provider-invalid direct MCP parameters fall back
+  to codemode.
+- `/login google-ai-ultra`, its shared monthly plan allowance, and seven-day
+  sign-in lifetime.
+- llama.cpp template-reported thinking levels and on-demand model loading.
+- Provider model `label` and cross-provider `rank`, plus the new decision-model
+  provider routes without freezing a fast-moving model-ID list.
+- Extension routes for `pi.appendUsage()`, `pi.getAllTools()` output schemas,
+  `pi.registerPendingNamespace()`/`pi.getPendingNamespaces()`, and the Windows
+  shell environment-command transport exported from `dist/utils/shell.d.ts`.
+
+### Removed
+
+- Replaced the hard-coded 1.7 decision-model inventory with the installed docs
+  and `models.getAvailableOfType()` lookup, so newly added providers and models
+  do not make the skill falsely exhaustive.
+- Removed the one-time Pi to Radius startup intro from current behavior;
+  `radiusIntroShown` remains only as legacy bookkeeping, not a user preference.
+
 ## 1.7.0 - 2026-11-27
 
 Re-verified the whole skill against Pi 1.7.0, covering every release from 1.4.0.

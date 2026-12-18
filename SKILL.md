@@ -1,8 +1,8 @@
 ---
 name: customize-pi
 metadata:
-  version: "1.7.0"
-description: "Customize the Pi coding agent (pi.dev) — settings.json, keybindings.json, mcp.json and MCP OAuth, models.json, providers/auth, codemode, extensions, skills, prompt templates, themes, Pi packages, project trust, sessions, and terminal/Windows setup. Use this skill whenever the user wants to change, add, fix, migrate, review, or explain any Pi configuration or Pi-native resource, including files under ~/.pi/agent/, a project .pi/, ~/.agents/skills/, or project .agents/skills/, and whenever a Pi command or behavior misbehaves (`pi mcp`, `/mcp`, `/settings`, `/model`, `/reload`, trust prompts, fullscreen TUI, shell selection, package loading). Covers Pi 1.7. Do not use it for the user's application code or for configuring a different agent such as Claude Code, Codex, or opencode."
+  version: "1.10.0"
+description: "Customize the Pi coding agent (pi.dev) — settings.json, keybindings.json, mcp.json and MCP OAuth, models.json, providers/auth, codemode, extensions, skills, prompt templates, themes, Pi packages, project trust, sessions, and terminal/Windows setup. Use this skill whenever the user wants to change, add, fix, migrate, review, or explain any Pi configuration or Pi-native resource, including files under ~/.pi/agent/, a project .pi/, ~/.agents/skills/, or project .agents/skills/, and whenever a Pi command or behavior misbehaves (`pi mcp`, `/mcp`, `/settings`, `/model`, `/reload`, trust prompts, fullscreen TUI, shell selection, package loading). Covers Pi 1.10. Do not use it for the user's application code or for configuring a different agent such as Claude Code, Codex, or opencode."
 ---
 
 # Customize Pi
@@ -13,13 +13,12 @@ extensions, skills, prompt templates, themes, and Pi packages. This skill
 routes a customization request to the right file, the right scope, and the
 right verification step, so the change lands where Pi will actually load it.
 
-Verified against Pi **1.7.0** (2026-11-27). Pi moves fast and minor releases
-carry breaking changes: 1.0 made fullscreen the default, 1.2 moved the theme
-schema and made theme objects strict, 1.4 changed what
-`compaction.reserveTokens` means, 1.5 moved tool-argument validation to
-`@earendil-works/pi-schema`, 1.6.1 replaced `showCacheMissNotices` with
-`notices.*`, and 1.7 removed install telemetry. So treat every exact field,
-default, and command here as "verified at 1.7.0, confirm again if
+Verified against Pi **1.10.0** (2026-12-11). Pi moves fast and minor releases
+carry breaking changes: 1.8 added the MCP schema and stateless protocol, 1.9
+made `api()` the primary codemode lookup and changed `codemode.inlineBudget`
+to 0, and 1.10 made late tools and connecting MCP servers pending namespaces.
+Older migration notes live in this skill's `CHANGELOG.md`. Treat every exact
+field, default, and command here as "verified at 1.10.0, confirm again if
 `pi --version` reports something newer".
 
 The `version` entry under `metadata` mirrors the Pi release this skill
@@ -47,13 +46,13 @@ before editing a user's configuration.
 5. State what will change and whether it needs `/reload` or a restart, before
    applying it, unless the user has already authorized the edit.
 
-Two maintenance shortcuts are easy to forget:
+Maintenance shortcuts that are easy to forget:
 
 - `<pi-package>/CHANGELOG.md` is the fastest way to tell whether a symptom is
   already fixed or whether a field was renamed. Search it for the setting or
   command name.
 - Machine-readable schemas ship in `<pi-package>/schemas/` and are published as
-  `https://pi.dev/schemas/{settings,models,keybindings,theme}.schema.json`.
+  `https://pi.dev/schemas/{settings,models,mcp,keybindings,theme}.schema.json`.
   When a field type is in doubt, the schema is authoritative; `pi --help`,
   `pi <command> --help`, and `/hotkeys` are authoritative for the CLI and UI.
 - `docs/docs.json` lists every installed doc page, which makes it a fast index
@@ -111,7 +110,7 @@ layer failed — scope, trust, load, or override — before editing anything.
 | A tool is missing, or came back after removal | `/session`, `pi config`, the `--tools`/`--exclude-tools` used to start | Resumed sessions restore their active tools; `-name` survives `/reload`; plain `--tools` names replace rather than add |
 | A skill, template, or theme is not listed, or a skill never triggers | `/reload`, the startup resource listing, `pi config` | Missing description, name collision, wrong directory, project trust, extra keys in a strict theme, a theme file not named `<name>.json`, or a description too vague to route (`/skill:name` forces it) |
 | An extension's tool or command is missing | `pi config` for the resource list and scope, then startup diagnostics | Disabled through `-builtin:`, `--no-extensions`, or a package filter; a load error; or a tool registered inactive that nothing activates |
-| An MCP server shows no tools | `pi mcp list` (exits 1 on failure), then `/mcp` for the error and stderr tail | `enabled: false`, untrusted `.pi/mcp.json`, rejected SSE URL, name collision, or a `codemode`/`deferred` tool that was never declared by design |
+| An MCP server shows no tools | `pi mcp list` (exits 1 on failure), then `/mcp` for the error and stderr tail | `enabled: false`, untrusted `.pi/mcp.json`, rejected SSE URL, a failed pending namespace, or intentional indirect exposure; a provider-invalid `direct` parameter becomes codemode-only |
 | MCP sign-in repeats or silently loses access | the sign-in state in `/mcp`, then the server's `oauth` entry | Scope mismatch, `authServerMetadataUrl` naming the wrong issuer, or client registration the server refuses (`oauth.clientRegistration: "dcr"` forces registration) |
 | A model is absent from `/model` | `pi auth check --provider <id>`, then the catalog | No usable credential, a `models.json` override, or an image/classifier model that only codemode can reach |
 | Rendering or transcript state looks wrong | `/debug`, which writes rendered lines and messages to `pi-debug.log` in the agent directory | Capability misdetection or stale session state |
@@ -132,6 +131,9 @@ because most real problems are contradictions between scopes.
   `transport`, and `showCacheMissNotices` to `notices.*`; write the current
   name and keep what the old value meant. The install-telemetry setting
   and environment variable were removed at 1.7, so delete them.
+- OpenRouter image APIs: since 1.8, `openrouter-chat-images` names the
+  chat-completions API and `openrouter-images` names `POST /images`. Migrate a
+  custom chat-completions image entry that still uses the old name.
 - Secrets in the wrong place: tokens in project settings, `mcp.json`, a skill, or
   anything committed. They belong in `/login`, `auth.json`, `${ENV}`, or a
   whole-value `!command`.
@@ -221,7 +223,7 @@ default model and thinking level only affect new sessions.
 
 ## settings.json
 
-Pi 1.7 defaults that matter in conversation: `theme: "system"`,
+Pi 1.10 defaults that matter in conversation: `theme: "system"`,
 `tuiMode: "fullscreen"`, `quietStartup: false`, default tools `read`, `bash`,
 `edit`, `write`, automatic compaction, agent-level retries,
 `cacheWarming: "idle"`, and all `notices.*` off. Set
@@ -302,12 +304,14 @@ letters, digits, and `_` replaced by `_`.
 Enable codemode for every session with `"defaultTools": ["+codemode"]`, or for
 one run with `pi --tools +codemode`. Scripts run in QuickJS with no filesystem,
 network, timers, or Node APIs; they reach tools through `tools.<name>(args)` and
-non-LLM models through `models`. Use `"name" in tools` rather than
-`typeof tools.name` when probing, and `Promise.allSettled()` when one failed
-call should not discard its siblings.
+non-LLM models through `models`. Use `await api(...)` to look up namespaces,
+tool signatures, and relevant tools before first use. Tool names that differ
+only in case and punctuation resolve when they identify one tool. Use
+`Promise.allSettled()` when one failed call should not discard its siblings.
 
-`references/mcp-and-codemode.md` carries the full server schema, OAuth options,
-resource tools, connection behavior, and codemode limits.
+`references/mcp-and-codemode.md` carries the full server schema, protocol
+versions, OAuth options, resource tools, connection behavior, and codemode
+limits.
 
 ## Skills, prompt templates, themes, and packages
 

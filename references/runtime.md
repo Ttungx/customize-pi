@@ -3,8 +3,8 @@
 Use this file for models, `models.json`, providers and auth, decision
 (`classifier`) and image models, virtual models, and the extension API. Confirm
 exact types in the installed `docs/models.md`, `docs/models-configuration.md`,
-`docs/providers.md`, `docs/extensions.md`, `docs/custom-provider.md`, and
-`docs/virtual-models.md`.
+`docs/providers.md`, `docs/subscriptions.md`, `docs/llama-cpp.md`,
+`docs/extensions.md`, `docs/custom-provider.md`, and `docs/virtual-models.md`.
 
 ## Authentication and model selection
 
@@ -18,6 +18,9 @@ behavior. Keep `auth.json` private.
   `pi auth login <provider>` and `pi auth logout <provider>` do the same from a
   shell without starting a session; `--api-key` saves a key and `--no-browser`
   uses device-code or copy-code sign-in.
+- `/login google-ai-ultra` connects that plan's Gemini models to its shared
+  monthly allowance. Google ends this sign-in after seven days; use a Gemini
+  API key when separate billing is intended. See `docs/subscriptions.md`.
 - `pi auth check|print-api-key|print-bearer-token --provider <id>|--model <id>`
   resolves credentials non-interactively. `check` prints `ready`, `not_ready`,
   or `invalid` and exits 0/1/2; `--json` and `--credentials` shape the output;
@@ -73,6 +76,9 @@ override metadata on a built-in model. Add
   `openai-completions`, `openai-responses`, and `azure-openai-responses` only.
   Pi clamps the level first, then merges model defaults, the level override, and
   request parameters, later values winning per key.
+- OpenRouter's chat-completions image API is `openrouter-chat-images` at 1.10;
+  `openrouter-images` now means its `POST /images` endpoint. Rename old custom
+  chat-completions image entries when migrating from 1.7.
 - `compat` fields describe verified endpoint differences. Never enable one just
   because a service advertises compatibility. Common fixes: `supportsMessageThreads`
   for a gateway forwarding Anthropic threads, `promptCacheKeyMode: "disabled"`
@@ -88,12 +94,19 @@ cached catalog data works offline.
 ## Local models
 
 llama.cpp is integrated rather than configured through `models.json`: start
-`llama serve` without `--model` so it runs as a router, connect with
-`/login llama.cpp` (default `http://127.0.0.1:9931`), and load a GGUF with
-`/llama` before selecting it in `/model`, because only loaded models appear
-there. The built-in extension is `builtin:llama.cpp`, and
-`--no-models-autoload` keeps loading explicit. For Ollama, LM Studio, vLLM,
-SGLang, and proxies, use a compatible endpoint in `models.json` instead.
+`llama serve` without `--model` so it runs as a router and connect with
+`/login llama.cpp` (default `http://127.0.0.1:9931`). With default autoload,
+`/model` includes loaded and sleeping models plus unloaded presets, Hugging Face
+cache entries, and `--models-dir` models; selecting an unloaded model loads it
+on the first request. With `--no-models-autoload`, load it through `/llama`
+first. Labels such as `preset`, `models-dir`, `hf cache`, and `draft for ...`
+explain duplicate or helper entries.
+
+At 1.10, `/thinking` offers exactly the effort levels reported by a model's
+chat template and sends the choice with thinking enabled. A template without
+reported levels still offers off and medium. The built-in extension is
+`builtin:llama.cpp`. For Ollama, LM Studio, vLLM, SGLang, and proxies, use a
+compatible endpoint in `models.json` instead.
 
 ## Model types
 
@@ -103,13 +116,12 @@ SGLang, and proxies, use a compatible endpoint in `models.json` instead.
 | `classifier` | Codemode `models.classify()`, `ctx.modelRegistry.classify()` | Decision models: typed questions, no chat |
 | `image` | Codemode `models.generateImages()`, `ctx.modelRegistry.generateImages()` | Prompt, optional input images, optional `{ aspectRatio, size }` |
 
-Decision models at 1.7: TypeSafe Jev (`typesafe`, `openrouter`,
-`cloudflare-workers-ai`, `vercel-ai-gateway`, `opencode`), Cloudflare Clef,
-Clef Flash, and Clef Omni (`cloudflare-workers-ai`, `openrouter`), OpenAI GPT-6
-Luna (`openai`, Decisions API), and `gpt-6-luna-decisions` /
-`microsoft-decision-1` through GitHub Copilot. Luna needs `OPENAI_API_KEY`;
-ChatGPT sign-in does not work with the Decisions API, so log out of `openai` to
-use the key.
+Decision-model providers include TypeSafe, OpenRouter, Cloudflare Workers AI,
+Vercel AI Gateway, OpenCode Zen and Go, OpenAI, GitHub Copilot, Baseten, and
+llama.cpp. Exact IDs and image support belong to the installed catalog: query
+`models.getAvailableOfType("classifier")` or read `docs/models.md` rather than
+copying a hard-coded list. OpenAI's Luna needs `OPENAI_API_KEY`; ChatGPT sign-in
+does not work with the Decisions API, so log out of `openai` to use the key.
 
 Classifiers answer `choice`, `score`, and `bool` questions about a JSON `state`,
 and models whose `input` includes `"image"` also accept `images` (PNG/JPEG for
@@ -117,10 +129,10 @@ Jev, up to four PNG/JPEG/WebP for Clef). Each `compat.imageInput` setting decide
 the request format for a proxied service; OpenRouter accepts TypeSafe-format
 image requests but silently drops the images.
 
-Image models come from the OpenRouter catalog (for example
-`google/gemini-2.5-flash-image`) and from Radius when the organization enables
-them. Generated images are not saved by Pi: pass each block to `image()`, which
-also writes a temp file whose path is returned. Decision and image usage counts
+Image models come from the OpenRouter catalog, including models served only
+through `POST /images`, and from Radius when the organization enables them.
+Pass each generated image block to `image()` to show it and write a temp file
+whose path is returned. Decision and image usage counts
 toward session cost.
 
 Use `models.getAvailableOfType(type)` to find IDs that work with the current
@@ -145,7 +157,7 @@ providers, virtual models, MCP servers, renderers, lifecycle handlers, state, an
 UI. Build an extension for behavior; use settings or a skill for anything that is
 only configuration or instructions.
 
-Lifecycle shape at 1.7: `input` → `before_agent_start` → `agent_start` → turns
+Lifecycle shape at 1.10: `input` → `before_agent_start` → `agent_start` → turns
 (`turn_start`, `context`, `context_with_system`, provider hooks, `turn_end`) →
 `agent_end` → `agent_before_settle` → `agent_settled`. Session startup runs
 `project_trust` when needed, then `session_start` and `resources_discover`;
@@ -177,8 +189,15 @@ Practices that keep extensions correct:
   description, instructions }` groups tools; `annotations` carry MCP-style
   hints; `reachesTools(input)` and `prepareLoadout(loadout)` let an orchestrating
   tool describe and adjust what it reaches.
+- `pi.getAllTools()` includes `outputSchema` when declared. Use
+  `pi.appendUsage()` for model usage missing from the session's own messages,
+  such as a subagent's, so footer and session costs include it.
 - `pi.registerToolRenderer()` covers calls to tools that are not registered yet,
-  such as MCP tools in a resumed session.
+  such as MCP tools in a resumed session. For tools that arrive later, declare
+  `pi.registerPendingNamespace(namespace, ready)`; codemode's `reachesTools`
+  intentionally returns no tools at 1.10. Calls and lookups naming the pending
+  namespace wait for readiness instead of relying on `tool_call` discovery.
+  `pi.getPendingNamespaces()` reports the current declarations.
 - `pi.registerMcpServer()`/`pi.unregisterMcpServer()` are session-only and are
   not persisted; register again on every load. `pi.getMcpServers()` and the
   `mcp_servers_change` event serve extensions that implement their own MCP
@@ -190,12 +209,20 @@ Practices that keep extensions correct:
   whole `systemPrompt`, which replaces the prompt for that run.
 - `cache_warming_decision` can override an idle cache refresh; the last handler
   returning `{ action }` wins.
+- Extensions that spawn shells should read `dist/utils/shell.d.ts`: since 1.8,
+  Windows Git Bash can return environment command transport. Set the exported
+  `SHELL_COMMAND_ENV_VAR` in the child environment instead of appending the
+  command to the shell's arguments.
 
 Read the installed `docs/extensions.md` and the exported declarations in
 `dist/` before writing against event payloads or TypeScript types. Those APIs
 change faster than configuration formats.
 
 ## Custom providers
+
+Set model `label` for text shown and searched in `/model`, and `rank` to place
+secondary entries below similar matches. Rank is global across providers, not
+a provider-local ordering; see `docs/custom-provider.md#supply-and-refresh-models`.
 
 Prefer the built-in API implementations through a provider extension when the
 service matches Anthropic Messages, OpenAI Chat/Responses, Google, Azure,

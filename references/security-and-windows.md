@@ -118,7 +118,9 @@ the token from child processes so they cannot replace the command.
 value replaces the default for that action, and an empty list disables it. Keys
 are `modifier+key` with `ctrl`, `shift`, `alt`, and `super`; `super` needs a
 terminal that reports it separately, usually via the Kitty keyboard protocol.
-Run `/reload` after edits and `/hotkeys` to inspect the result.
+Run `/reload` after edits and `/hotkeys` to inspect the result. Since 1.9, an
+invalid file produces a startup or reload warning and Pi falls back to the
+default keybindings instead of ignoring the error silently.
 
 Frequently rebound actions: `app.interrupt`, `app.clear`, `app.editor.external`,
 `app.model.select`, `app.model.cycleForward`/`cycleBackward`,
